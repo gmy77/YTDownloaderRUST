@@ -6,9 +6,21 @@
 
 No more jumping between ad-filled converter sites and pop-ups to turn a video into an MP3, grab its subtitles or save a whole playlist: paste a link or type a search and do it all from here, on your own PC, with no limits and no sign-up. A single portable `.exe` written in Rust, powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-| Main window | About |
+[**Download for Windows**](https://github.com/gmy77/YTDownloaderRUST/releases/latest) · [See the controls](#interface-at-a-glance)
+
+## Interface at a glance
+
+[![YTDownloaderRUST main window with the URL and search box at the top and download queue below](docs/preview-main.png)](docs/preview-main.png)
+
+Paste a link or enter a search in the top bar. Press **Shift+Enter** to add another line for a batch of links or searches.
+
+| Toolbar control | What opens |
 | --- | --- |
-| ![Main window](docs/preview-main.png) | ![About](docs/preview-about.png) |
+| **Info** · circled i | App version, supported formats and credits. [See the About dialog](docs/preview-about.png). |
+| **Report a problem** · bug | An editable report and a preview of what will be posted to GitHub if you press **Send**. |
+| **Check for updates** · circular arrows | Checks for yt-dlp updates, quick fixes and new app releases. |
+| **Authentication** · key | Choose a signed-in browser or a `cookies.txt` file when a video requires an account you can access. |
+| **Settings** · gear | Choose the language, configure tool paths and filename templates, and set how many downloads run at once. |
 
 ## Features
 
