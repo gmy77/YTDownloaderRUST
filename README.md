@@ -2,9 +2,9 @@
 
 **English** · [Italiano](README.it.md)
 
-**Video, audio and subtitles from YouTube, all in one app for Windows.** Version 0.1.1 · October 24, 2026.
+**Download YouTube videos to your Windows PC.** Paste a video or playlist link, or search directly in the app. Choose MP4 or WebM and the quality you want, up to 4K and beyond when available. You can also save just the audio or subtitles.
 
-No more jumping between ad-filled converter sites and pop-ups to turn a video into an MP3, grab its subtitles or save a whole playlist: paste a link or type a search and do it all from here, on your own PC, with no limits and no sign-up. A single portable `.exe` written in Rust, powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+YTDownloaderRUST is a portable Windows app written in Rust and powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
 [**Download for Windows**](https://github.com/gmy77/YTDownloaderRUST/releases/latest) · [See the controls](#interface-at-a-glance)
 
