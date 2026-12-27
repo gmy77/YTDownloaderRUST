@@ -815,10 +815,10 @@ impl App {
                 });
             });
 
-        // ProgressBar WinUI sotto l'intestazione (visibile solo quando c'è attività).
+        // Spazio dedicato all'attività, senza riga orizzontale sotto la ricerca.
         egui::TopBottomPanel::top("progress")
-            .exact_height(18.0)
-            .frame(Frame::new().fill(p.window).inner_margin(Margin { left: 16, right: 16, top: 6, bottom: 0 }))
+            .exact_height(32.0)
+            .frame(Frame::new().fill(p.window).inner_margin(Margin { left: 16, right: 16, top: 16, bottom: 4 }))
             .show_separator_line(false)
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
