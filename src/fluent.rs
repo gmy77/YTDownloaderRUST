@@ -643,7 +643,7 @@ pub fn progress_ring(ui: &mut egui::Ui, p: &Pal, fraction: Option<f32>, time: f3
     ui.painter().add(Shape::line(pts, Stroke::new(2.5_f32, p.accent)));
 }
 
-/// ProgressBar WinUI: traccia da 1px, indicatore da 3px arrotondato.
+/// Indicatore di attività senza traccia: solo il segmento blu arrotondato.
 /// Blu predefinito di Windows (`SystemAccentColor` #0078D4), più chiaro nel tema scuro.
 const PROGRESS_BLUE_LIGHT: u32 = 0x0078D4FF;
 const PROGRESS_BLUE_DARK: u32 = 0x4CC2FFFF;
@@ -652,7 +652,6 @@ const PROGRESS_THICKNESS: f32 = 5.0;
 pub fn progress_bar(ui: &egui::Ui, p: &Pal, rect: Rect, fraction: Option<f32>, time: f32) {
     let cy = rect.center().y;
     let blue = hex(if p.dark { PROGRESS_BLUE_DARK } else { PROGRESS_BLUE_LIGHT });
-    ui.painter().hline(rect.x_range(), cy, Stroke::new(1.0_f32, p.strong_stroke));
     let (a, b) = match fraction {
         Some(f) => (rect.left(), rect.left() + rect.width() * f.clamp(0.0, 1.0)),
         None => {

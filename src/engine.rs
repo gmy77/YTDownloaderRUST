@@ -40,11 +40,14 @@ pub struct Tools {
 }
 
 impl Tools {
-    fn command(&self) -> Command {
+    fn command(&self, remote_components: bool) -> Command {
         let mut cmd = Command::new(&self.ytdlp);
         cmd.env("PYTHONIOENCODING", "utf-8")
             .env("PYTHONUTF8", "1")
-            .args(["--encoding", "utf-8", "--no-config", "--remote-components", "ejs:github"]);
+            .args(["--encoding", "utf-8", "--no-config"]);
+        if remote_components {
+            cmd.args(["--remote-components", "ejs:github"]);
+        }
         if let Some(ff) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg_location(ff));
         }
@@ -132,7 +135,18 @@ pub fn ytdlp_version(ytdlp: &Path) -> Option<String> {
 
 /// Esegue yt-dlp e restituisce il JSON stampato, oppure l'errore che ha scritto.
 fn run_json(tools: &Tools, args: &[&str]) -> Result<Value, String> {
-    let mut cmd = tools.command();
+    // Il download remoto di EJS può rallentare la ricerca; riprova con EJS se
+    // senza di esso yt-dlp non riesce a restituire i formati del video.
+    let quick = run_json_once(tools, args, false);
+    match quick {
+        Ok(info) if info.get("_type").and_then(Value::as_str) == Some("playlist")
+            || info.get("formats").and_then(Value::as_array).is_some_and(|f| !f.is_empty()) => Ok(info),
+        _ => run_json_once(tools, args, true),
+    }
+}
+
+fn run_json_once(tools: &Tools, args: &[&str], remote_components: bool) -> Result<Value, String> {
+    let mut cmd = tools.command(remote_components);
     cmd.args(["-J", "--no-warnings"]).args(args);
     let out = cmd.output().map_err(|e| format!("yt-dlp: {e}"))?;
     if !out.status.success() {
@@ -693,6 +707,7 @@ pub fn unique_path(path: &Path) -> PathBuf {
 
 pub struct DownloadFlags {
     pub subtitles: bool,
+    pub subtitle_lang: &'static str,
     pub tags: bool,
 }
 
@@ -707,6 +722,16 @@ pub struct Progress {
 pub enum DownloadError {
     Canceled,
     Failed(String),
+    Partial(PathBuf, String),
+}
+
+/// Richiede solo la lingua scelta nell'app: anche la sua variante automatica
+/// originale (-orig), senza tentare tutte le traduzioni di YouTube.
+fn embed_subtitle_args(cmd: &mut Command, container: &str, language: &str) {
+    cmd.args(["--write-subs", "--write-auto-subs", "--embed-subs", "--sub-langs", &format!("{language}(-orig)?")]);
+    if container == "mp4" {
+        cmd.args(["--convert-subs", "srt"]);
+    }
 }
 
 /// Scarica `option` di `video` in `final_path`. Il file viene prima scritto con un
@@ -721,12 +746,31 @@ pub fn download(
     progress: &Arc<Mutex<Progress>>,
     cancel: &Arc<AtomicBool>,
 ) -> Result<PathBuf, DownloadError> {
+    match download_once(tools, video, option, final_path, flags, progress, cancel) {
+        Err(DownloadError::Failed(e)) if flags.subtitles && !option.is_subtitles() && e.contains("Unable to download video subtitles") => {
+            let video_only = DownloadFlags { subtitles: false, subtitle_lang: flags.subtitle_lang, tags: flags.tags };
+            let path = download_once(tools, video, option, final_path, &video_only, progress, cancel)?;
+            Err(DownloadError::Partial(path, e))
+        }
+        result => result,
+    }
+}
+
+fn download_once(
+    tools: &Tools,
+    video: &Video,
+    option: &DownloadOption,
+    final_path: &Path,
+    flags: &DownloadFlags,
+    progress: &Arc<Mutex<Progress>>,
+    cancel: &Arc<AtomicBool>,
+) -> Result<PathBuf, DownloadError> {
     let dir = final_path.parent().unwrap_or(Path::new("."));
     let stem = final_path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| video.id.clone());
     let temp_stem = format!("{stem}.ytdr");
     let template = dir.join(format!("{}.%(ext)s", temp_stem.replace('%', "%%")));
 
-    let mut cmd = tools.command();
+    let mut cmd = tools.command(true);
     cmd.args(["--no-playlist", "--no-mtime", "--newline", "--quiet", "--progress", "--no-part"])
         .args(["--progress-template", "download:YTDR_PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(info.format_id)s"])
         .args(["--progress-template", "postprocess:YTDR_PP %(progress.status)s"])
@@ -765,7 +809,7 @@ pub fn download(
             cmd.arg("--audio-multistreams");
         }
         if flags.subtitles {
-            cmd.args(["--write-subs", "--embed-subs", "--sub-langs", "all,-live_chat"]);
+            embed_subtitle_args(&mut cmd, c, flags.subtitle_lang);
         }
     }
     if flags.tags && !option.is_subtitles() {
@@ -871,19 +915,48 @@ pub fn download(
     }
     match produced.filter(|p| p.is_file()) {
         Some(file) => {
+            let saved_subtitles = if flags.subtitles && !option.audio_only {
+                finish_embedded_subtitles(dir, &stem, &temp_stem).map_err(|e| {
+                    cleanup();
+                    DownloadError::Failed(e)
+                })?
+            } else { 0 };
             let _ = std::fs::remove_file(final_path);
             std::fs::rename(&file, final_path).map_err(|e| {
                 cleanup();
                 DownloadError::Failed(format!("{}: {e}", final_path.display()))
             })?;
             cleanup();
-            Ok(final_path.to_path_buf())
+            if flags.subtitles && !option.audio_only && saved_subtitles == 0 {
+                Err(DownloadError::Partial(final_path.to_path_buf(), format!("No subtitles available for language {}", flags.subtitle_lang)))
+            } else {
+                Ok(final_path.to_path_buf())
+            }
         }
         None => {
             cleanup();
             Err(DownloadError::Failed(error_text(&stderr)))
         }
     }
+}
+
+/// yt-dlp lascia i file `<nome>.ytdr.<lingua>.<ext>` quando usa insieme
+/// --write-subs e --embed-subs. Li rinomina prima della pulizia dei temporanei.
+fn finish_embedded_subtitles(dir: &Path, stem: &str, temp_stem: &str) -> Result<usize, String> {
+    let prefix = format!("{temp_stem}.");
+    let mut saved = 0;
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        let Some((lang, ext)) = rest.rsplit_once('.') else { continue };
+        if lang.is_empty() || !matches!(ext, "srt" | "vtt" | "ass" | "ssa" | "ttml" | "lrc" | "sbv") {
+            continue;
+        }
+        let target = unique_path(&dir.join(format!("{stem}.{lang}.{ext}")));
+        std::fs::rename(entry.path(), &target).map_err(|e| format!("{}: {e}", target.display()))?;
+        saved += 1;
+    }
+    Ok(saved)
 }
 
 /// I sottotitoli arrivano come `<nome>.ytdr.<lingua>.<ext>`: li rinomina in
@@ -947,6 +1020,32 @@ pub fn srt_to_text(srt: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn video_subtitles_use_only_preferred_language_and_keep_sidecar() {
+        let mut mp4 = Command::new("yt-dlp");
+        embed_subtitle_args(&mut mp4, "mp4", "it");
+        let args: Vec<_> = mp4.get_args().map(|a| a.to_string_lossy().to_string()).collect();
+        assert!(args.contains(&"--write-auto-subs".into()));
+        assert!(args.windows(2).any(|p| p == ["--sub-langs", "it(-orig)?"]));
+        assert!(!args.iter().any(|a| a == "all,-live_chat"));
+        assert!(args.windows(2).any(|p| p == ["--convert-subs", "srt"]));
+
+        let mut webm = Command::new("yt-dlp");
+        embed_subtitle_args(&mut webm, "webm", "en");
+        assert!(!webm.get_args().any(|a| a == "--convert-subs"));
+
+        let dir = std::env::temp_dir().join(format!("ytdr-subs-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("film.ytdr.it.srt"), "sottotitolo").unwrap();
+        std::fs::write(dir.join("film.ytdr.f137.mp4"), "video").unwrap();
+        std::fs::write(dir.join("film.it.srt"), "esistente").unwrap();
+        assert_eq!(finish_embedded_subtitles(&dir, "film", "film.ytdr").unwrap(), 1);
+        assert_eq!(std::fs::read_to_string(dir.join("film.it (1).srt")).unwrap(), "sottotitolo");
+        assert_eq!(std::fs::read_to_string(dir.join("film.it.srt")).unwrap(), "esistente");
+        assert!(dir.join("film.ytdr.f137.mp4").is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// Prove con YouTube vero (rete + yt-dlp nel PATH): `cargo test -- --ignored`.
     fn live_tools() -> Tools {
         Tools { ytdlp: find_tool("yt-dlp.exe").expect("yt-dlp nel PATH"), ffmpeg: find_tool("ffmpeg.exe"), auth: AuthSource::None, extra_args: Vec::new() }
@@ -966,10 +1065,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let progress = Arc::new(Mutex::new(Progress::default()));
         let cancel = Arc::new(AtomicBool::new(false));
-        let flags = DownloadFlags { subtitles: true, tags: true };
+        let flags = DownloadFlags { subtitles: true, subtitle_lang: "en", tags: true };
         match download(&tools, &r.videos[0], best, &dir.join("zoo.mp4"), &flags, &progress, &cancel) {
             Ok(p) => println!("OK {} ({} byte)", p.display(), std::fs::metadata(&p).unwrap().len()),
             Err(DownloadError::Failed(e)) => panic!("ERRORE: {e}"),
+            Err(DownloadError::Partial(_, e)) => panic!("PARZIALE: {e}"),
             Err(DownloadError::Canceled) => panic!("annullato"),
         }
     }
@@ -1000,13 +1100,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let video = &r.videos[0];
-        let flags = DownloadFlags { subtitles: false, tags: true };
+        let flags = DownloadFlags { subtitles: false, subtitle_lang: "en", tags: true };
         let progress = Arc::new(Mutex::new(Progress::default()));
         let cancel = Arc::new(AtomicBool::new(false));
         let mp3 = options.iter().find(|o| o.container == "mp3").unwrap();
         let out = download(&tools, video, mp3, &dir.join("zoo.mp3"), &flags, &progress, &cancel).map_err(|e| match e {
             DownloadError::Canceled => "annullato".to_string(),
             DownloadError::Failed(m) => m,
+            DownloadError::Partial(_, m) => m,
         });
         let out = out.expect("download mp3");
         assert!(std::fs::metadata(&out).unwrap().len() > 50_000, "mp3 troppo piccolo");
@@ -1014,6 +1115,7 @@ mod tests {
         let txt = download(&tools, video, &subs, &dir.join("zoo.txt"), &flags, &progress, &cancel).map_err(|e| match e {
             DownloadError::Canceled => "annullato".to_string(),
             DownloadError::Failed(m) => m,
+            DownloadError::Partial(_, m) => m,
         });
         let txt = txt.expect("sottotitoli");
         let text = std::fs::read_to_string(&txt).unwrap();
