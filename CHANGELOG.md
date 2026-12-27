@@ -4,6 +4,7 @@
 
 - Interfaccia Windows 11 con Mica, colori e accento di sistema, font e icone Fluent.
 - Indicatore di attività blu sotto la ricerca, senza la riga orizzontale di sfondo.
+- La scelta del formato distingue «solo video» e «video + sottotitoli disponibili», inclusi quelli generati automaticamente.
 - Ricerca dei video più rapida: il componente JavaScript remoto di yt-dlp viene usato solo se necessario per ottenere i formati.
 - I sottotitoli incorporati nei video vengono anche salvati accanto al file; con MP4 in formato SRT. Sono richiesti anche i sottotitoli automatici originali, evitando le traduzioni automatiche in massa.
 - Gli eseguibili scaricati per gli aggiornamenti sono accettati solo quando è disponibile un hash SHA-256 valido e corrispondente.
