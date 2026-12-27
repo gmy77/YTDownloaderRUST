@@ -40,11 +40,14 @@ pub struct Tools {
 }
 
 impl Tools {
-    fn command(&self) -> Command {
+    fn command(&self, remote_components: bool) -> Command {
         let mut cmd = Command::new(&self.ytdlp);
         cmd.env("PYTHONIOENCODING", "utf-8")
             .env("PYTHONUTF8", "1")
-            .args(["--encoding", "utf-8", "--no-config", "--remote-components", "ejs:github"]);
+            .args(["--encoding", "utf-8", "--no-config"]);
+        if remote_components {
+            cmd.args(["--remote-components", "ejs:github"]);
+        }
         if let Some(ff) = &self.ffmpeg {
             cmd.arg("--ffmpeg-location").arg(ffmpeg_location(ff));
         }
@@ -132,7 +135,18 @@ pub fn ytdlp_version(ytdlp: &Path) -> Option<String> {
 
 /// Esegue yt-dlp e restituisce il JSON stampato, oppure l'errore che ha scritto.
 fn run_json(tools: &Tools, args: &[&str]) -> Result<Value, String> {
-    let mut cmd = tools.command();
+    // Il download remoto di EJS può rallentare la ricerca; riprova con EJS se
+    // senza di esso yt-dlp non riesce a restituire i formati del video.
+    let quick = run_json_once(tools, args, false);
+    match quick {
+        Ok(info) if info.get("_type").and_then(Value::as_str) == Some("playlist")
+            || info.get("formats").and_then(Value::as_array).is_some_and(|f| !f.is_empty()) => Ok(info),
+        _ => run_json_once(tools, args, true),
+    }
+}
+
+fn run_json_once(tools: &Tools, args: &[&str], remote_components: bool) -> Result<Value, String> {
+    let mut cmd = tools.command(remote_components);
     cmd.args(["-J", "--no-warnings"]).args(args);
     let out = cmd.output().map_err(|e| format!("yt-dlp: {e}"))?;
     if !out.status.success() {
@@ -737,7 +751,7 @@ pub fn download(
     let temp_stem = format!("{stem}.ytdr");
     let template = dir.join(format!("{}.%(ext)s", temp_stem.replace('%', "%%")));
 
-    let mut cmd = tools.command();
+    let mut cmd = tools.command(true);
     cmd.args(["--no-playlist", "--no-mtime", "--newline", "--quiet", "--progress", "--no-part"])
         .args(["--progress-template", "download:YTDR_PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(info.format_id)s"])
         .args(["--progress-template", "postprocess:YTDR_PP %(progress.status)s"])

@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.1.2 · 28 novembre 2026 (in preparazione)
+## 0.1.2 · 27 dicembre 2026 (in preparazione)
 
 - Interfaccia Windows 11 con Mica, colori e accento di sistema, font e icone Fluent.
 - Indicatore di attività blu sotto la ricerca, senza la riga orizzontale di sfondo.
+- Ricerca dei video più rapida: il componente JavaScript remoto di yt-dlp viene usato solo se necessario per ottenere i formati.
 - I sottotitoli incorporati nei video vengono anche salvati accanto al file; con MP4 in formato SRT. Sono richiesti anche i sottotitoli automatici originali, evitando le traduzioni automatiche in massa.
 - Gli eseguibili scaricati per gli aggiornamenti sono accettati solo quando è disponibile un hash SHA-256 valido e corrispondente.
 - Test e compilazione Windows automatici a ogni proposta di modifica.
