@@ -142,6 +142,7 @@ struct Download {
     option: Option<DownloadOption>,
     pref: Option<Preference>,
     include_subs: Option<bool>,
+    subtitle_language: Language,
     path: PathBuf,
     state: Arc<Mutex<DlState>>,
     progress: Arc<Mutex<engine::Progress>>,
@@ -150,13 +151,14 @@ struct Download {
 }
 
 impl Download {
-    fn new(seq: u64, video: Video, option: Option<DownloadOption>, pref: Option<Preference>, path: PathBuf, include_subs: Option<bool>) -> Self {
+    fn new(seq: u64, video: Video, option: Option<DownloadOption>, pref: Option<Preference>, path: PathBuf, include_subs: Option<bool>, subtitle_language: Language) -> Self {
         Self {
             seq,
             video,
             option,
             pref,
             include_subs,
+            subtitle_language,
             state: Arc::new(Mutex::new(DlState { status: Status::Enqueued, error: None, path: path.clone() })),
             path,
             progress: Arc::new(Mutex::new(engine::Progress::default())),
@@ -651,7 +653,11 @@ impl App {
         let default_subs = self.settings.inject_subs;
         let include_langs = self.settings.inject_langs;
         let d = &mut self.downloads[i];
-        let flags = engine::DownloadFlags { subtitles: d.include_subs.unwrap_or(default_subs), tags: self.settings.inject_tags };
+        let flags = engine::DownloadFlags {
+            subtitles: d.include_subs.unwrap_or(default_subs),
+            subtitle_lang: d.subtitle_language.subtitle_code(),
+            tags: self.settings.inject_tags,
+        };
         d.launched = true;
         d.state.lock().unwrap().status = Status::Started;
         let (video, option, pref, path) = (d.video.clone(), d.option.clone(), d.pref.clone(), d.path.clone());
@@ -689,6 +695,11 @@ impl App {
                     st.status = Status::Failed;
                     st.error = Some(e);
                 }
+                Err(engine::DownloadError::Partial(p, e)) => {
+                    st.status = Status::Completed;
+                    st.path = p;
+                    st.error = Some(e);
+                }
             }
             drop(st);
             ctx2.request_repaint();
@@ -711,7 +722,7 @@ impl App {
             let _ = std::fs::write(&old.path, []);
         }
         let seq = self.new_seq();
-        self.enqueue(Download::new(seq, old.video, old.option, old.pref, old.path, old.include_subs), i);
+        self.enqueue(Download::new(seq, old.video, old.option, old.pref, old.path, old.include_subs, old.subtitle_language), i);
     }
 
     fn remove_where(&mut self, f: impl Fn(Status) -> bool) {
@@ -949,6 +960,7 @@ impl App {
                                 };
                                 (None, t, p.text, false)
                             }
+                            Status::Completed if error.is_some() => (Some(I_ERROR), tr.status_without_subs.to_string(), p.caution, true),
                             Status::Completed => (Some(I_CHECK), tr.status_completed.to_string(), p.success, false),
                             Status::Canceled => (Some(I_CANCEL), tr.status_canceled.to_string(), p.caution, false),
                             Status::Failed => (Some(I_ERROR), tr.status_failed.to_string(), p.critical, true),
@@ -1143,6 +1155,7 @@ impl App {
 
     fn single_dialog(&mut self, ui: &mut egui::Ui, p: &Pal, d: &mut SingleDlg) -> bool {
         let tr = self.tr();
+        let subtitle_lang = self.settings.language.subtitle_code();
         fluent::dialog_body(ui, p, None, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let t = ui.add(egui::Label::new(RichText::new(&d.video.title).font(bold(20.0))).truncate().sense(Sense::click())).on_hover_text(&d.video.title);
@@ -1178,7 +1191,7 @@ impl App {
             let has_subs = d.sub_langs.iter().any(|l| l.kind != SubKind::Translated);
             let selected_video = !d.options[d.selected].is_subtitles() && !d.options[d.selected].audio_only;
             let selected_suffix = if selected_video && has_subs && d.include_subs {
-                format!(" + {}", tr.subtitles)
+                format!(" + {} ({subtitle_lang})", tr.subtitles)
             } else if selected_video {
                 format!(" · {}", tr.video_only)
             } else {
@@ -1190,7 +1203,7 @@ impl App {
                     let is_video = !o.is_subtitles() && !o.audio_only;
                     for with_subs in if is_video && has_subs { &[true, false][..] } else { &[false][..] } {
                         let detail = if is_video && *with_subs {
-                            format!("{b} + {}", tr.subtitles)
+                            format!("{b} + {} ({subtitle_lang})", tr.subtitles)
                         } else if is_video {
                             format!("{b} · {}", tr.video_only)
                         } else {
@@ -1264,7 +1277,7 @@ impl App {
             let video = d.video.clone();
             let has_subs = d.sub_langs.iter().any(|l| l.kind != SubKind::Translated);
             let include_subs = (!option.is_subtitles() && !option.audio_only).then_some(has_subs && d.include_subs);
-            self.enqueue(Download::new(seq, video, Some(option), None, path, include_subs), 0);
+            self.enqueue(Download::new(seq, video, Some(option), None, path, include_subs, self.settings.language), 0);
             self.query.clear();
             return false;
         }
@@ -1404,7 +1417,7 @@ impl App {
                     let _ = std::fs::write(&path, []);
                 }
                 let seq = self.new_seq();
-                self.enqueue(Download::new(seq, v.clone(), None, Some(pref.clone()), path, None), 0);
+                self.enqueue(Download::new(seq, v.clone(), None, Some(pref.clone()), path, None, self.settings.language), 0);
             }
             self.settings.last_container = d.container.clone();
             self.settings.last_quality = d.quality;

@@ -35,6 +35,15 @@ impl Language {
             }
         }
     }
+
+    pub fn subtitle_code(self) -> &'static str {
+        match self {
+            Language::Italian => "it",
+            Language::English => "en",
+            Language::System if system_is_italian() => "it",
+            Language::System => "en",
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -79,6 +88,7 @@ pub struct Tr {
     pub status_enqueued: &'static str,
     pub status_processing: &'static str,
     pub status_completed: &'static str,
+    pub status_without_subs: &'static str,
     pub status_canceled: &'static str,
     pub status_failed: &'static str,
     pub click_to_copy_error: &'static str,
@@ -220,6 +230,7 @@ pub static EN: Tr = Tr {
     status_enqueued: "Pending...",
     status_processing: "Processing...",
     status_completed: "Done",
+    status_without_subs: "Video only",
     status_canceled: "Canceled",
     status_failed: "Failed",
     click_to_copy_error: "Note: Click to copy this error message",
@@ -235,7 +246,7 @@ pub static EN: Tr = Tr {
     theme_light: "Light",
     theme_dark: "Dark",
     language_label: "Language",
-    language_tooltip: "Preferred display language for the user interface",
+    language_tooltip: "Language of the interface and preferred language for video subtitles",
     auto_update_label: "Auto-update",
     auto_update_tooltip: "Check for updates of yt-dlp, quick fixes and the app on every launch.\n**Warning:** it's recommended to leave this option enabled to ensure that the app is compatible with the latest version of YouTube.",
     persist_auth_label: "Persist authentication",
@@ -243,7 +254,7 @@ pub static EN: Tr = Tr {
     inject_langs_label: "Inject alternative languages",
     inject_langs_tooltip: "Inject audio tracks in alternative languages (if available) into downloaded files",
     inject_subs_label: "Inject subtitles",
-    inject_subs_tooltip: "Embed available subtitles and save a separate file too (SRT with MP4)",
+    inject_subs_tooltip: "Request only the language chosen above; embed subtitles and save a separate file too (SRT with MP4)",
     inject_tags_label: "Inject media tags",
     inject_tags_tooltip: "Inject media tags (if available) into downloaded files",
     skip_existing_label: "Skip existing files",
@@ -278,7 +289,7 @@ pub static EN: Tr = Tr {
     quality_lowest: "Lowest quality",
     subtitles: "Subtitles",
     video_only: "video only",
-    video_subs_hint: "Available subtitles, including auto-generated ones, are embedded and saved beside the video (SRT for MP4).",
+    video_subs_hint: "Only the language chosen in Settings is requested. If available, subtitles are embedded and saved beside the video (SRT for MP4).",
     sub_language: "Language",
     sub_all: "All languages",
     sub_auto_suffix: "(auto-generated)",
@@ -362,6 +373,7 @@ pub static IT: Tr = Tr {
     status_enqueued: "In attesa...",
     status_processing: "Elaborazione...",
     status_completed: "Download completato",
+    status_without_subs: "Video senza sottotitoli",
     status_canceled: "Annullato",
     status_failed: "Non riuscito",
     click_to_copy_error: "Nota: clicca per copiare il messaggio di errore",
@@ -377,7 +389,7 @@ pub static IT: Tr = Tr {
     theme_light: "Chiaro",
     theme_dark: "Scuro",
     language_label: "Lingua",
-    language_tooltip: "Lingua preferita dell'interfaccia",
+    language_tooltip: "Lingua dell'interfaccia e lingua preferita per i sottotitoli dei video",
     auto_update_label: "Aggiornamento automatico",
     auto_update_tooltip: "A ogni avvio cerca aggiornamenti di yt-dlp, correzioni rapide e dell'app.\n**Attenzione:** è consigliato lasciare attiva questa opzione, per restare compatibili con l'ultima versione di YouTube.",
     persist_auth_label: "Ricorda l'autenticazione",
@@ -385,7 +397,7 @@ pub static IT: Tr = Tr {
     inject_langs_label: "Includi lingue alternative",
     inject_langs_tooltip: "Includi nei file scaricati le tracce audio in altre lingue (se disponibili)",
     inject_subs_label: "Includi sottotitoli",
-    inject_subs_tooltip: "Incorpora i sottotitoli disponibili e salva anche un file a parte (SRT con MP4)",
+    inject_subs_tooltip: "Richiede solo la lingua scelta sopra; incorpora i sottotitoli e salva anche un file a parte (SRT con MP4)",
     inject_tags_label: "Includi tag multimediali",
     inject_tags_tooltip: "Includi nei file scaricati i tag multimediali e la copertina (se disponibili)",
     skip_existing_label: "Salta i file esistenti",
@@ -420,7 +432,7 @@ pub static IT: Tr = Tr {
     quality_lowest: "Qualità minima",
     subtitles: "Sottotitoli",
     video_only: "solo video",
-    video_subs_hint: "I sottotitoli disponibili, anche quelli generati automaticamente, vengono incorporati e salvati accanto al video (SRT per MP4).",
+    video_subs_hint: "Viene richiesta solo la lingua scelta nelle Impostazioni. Se disponibile, i sottotitoli sono incorporati e salvati accanto al video (SRT per MP4).",
     sub_language: "Lingua",
     sub_all: "Tutte le lingue",
     sub_auto_suffix: "(automatici)",

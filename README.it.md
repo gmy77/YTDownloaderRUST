@@ -12,7 +12,7 @@ Basta saltare da un sito all'altro, tra pubblicità e finestre che si aprono da 
 
 ## Cosa fa
 
-- **Video** in MP4 o WebM, da 144p fino alla qualità più alta disponibile (4K e oltre), con tracce audio in altre lingue, sottotitoli, tag e copertina incorporati. Se i sottotitoli sono attivi, viene conservato anche un file separato (SRT con MP4).
+- **Video** in MP4 o WebM, da 144p fino alla qualità più alta disponibile (4K e oltre), con tracce audio in altre lingue, tag e copertina incorporati. Per ogni formato puoi scegliere «solo video» o «video + sottotitoli» nella lingua impostata per l'app; se disponibili, vengono incorporati e salvati anche a parte (SRT con MP4). Se YouTube limita i sottotitoli, il video viene comunque salvato con un avviso.
 - **Solo audio** in MP3, M4A, OGG, FLAC (senza perdita) o WAV.
 - **Solo sottotitoli** in SRT, VTT, testo semplice (TXT, comodo come trascrizione) o nel formato originale di YouTube (RAW), in qualsiasi lingua disponibile, compresi quelli automatici e le **traduzioni automatiche** di YouTube.
 - **Playlist, canali e ricerche**: si scelgono i video, il formato, la qualità e la cartella; più download in contemporanea (da 1 a 10).
