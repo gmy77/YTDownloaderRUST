@@ -79,7 +79,6 @@ fn latest_release(repo: &str) -> Result<Option<Release>, String> {
 /// file di checksum della release).
 fn download_asset(rel: &Release, name: &str, sums_file: Option<&str>) -> Result<Vec<u8>, String> {
     let (_, url, digest) = rel.assets.iter().find(|(n, _, _)| n == name).ok_or_else(|| format!("{name} non presente nella release {}", rel.tag))?;
-    let data = http_get(url)?;
     let expected = match digest {
         Some(d) => Some(d.to_ascii_lowercase()),
         None => match sums_file.and_then(|f| rel.assets.iter().find(|(n, _, _)| n == f)) {
@@ -91,10 +90,16 @@ fn download_asset(rel: &Release, name: &str, sums_file: Option<&str>) -> Result<
             }
             None => None,
         },
-    };
-    match expected {
-        Some(h) if h != sha256_hex(&data) => Err(format!("{name}: hash SHA-256 non corrispondente, file scartato")),
-        _ => Ok(data),
+    }
+    .ok_or_else(|| format!("{name}: hash SHA-256 non disponibile, file scartato"))?;
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{name}: hash SHA-256 non valido, file scartato"));
+    }
+    let data = http_get(url)?;
+    if expected != sha256_hex(&data) {
+        Err(format!("{name}: hash SHA-256 non corrispondente, file scartato"))
+    } else {
+        Ok(data)
     }
 }
 
@@ -285,5 +290,15 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         assert_eq!(safe_args(&args), vec!["--extractor-args", "youtube:player_client=web", "--force-ipv4"]);
+    }
+
+    #[test]
+    fn executable_without_checksum_is_rejected_before_download() {
+        let rel = Release {
+            tag: "v1".into(),
+            assets: vec![("app.exe".into(), "https://invalid.example/app.exe".into(), None)],
+        };
+        let err = download_asset(&rel, "app.exe", None).unwrap_err();
+        assert!(err.contains("hash SHA-256 non disponibile"));
     }
 }

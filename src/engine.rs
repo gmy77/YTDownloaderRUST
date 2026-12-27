@@ -709,6 +709,17 @@ pub enum DownloadError {
     Failed(String),
 }
 
+/// Conserva una copia accanto al video, oltre alla traccia incorporata.
+/// Le traduzioni automatiche non vengono richieste: per YouTube possono essere
+/// centinaia e rallentare o far fallire un download altrimenti valido.
+fn embed_subtitle_args(cmd: &mut Command, container: &str) {
+    cmd.args(["--write-subs", "--write-auto-subs", "--embed-subs", "--sub-langs", "all,-live_chat"]);
+    cmd.args(["--extractor-args", "youtube:skip=translated_subs"]);
+    if container == "mp4" {
+        cmd.args(["--convert-subs", "srt"]);
+    }
+}
+
 /// Scarica `option` di `video` in `final_path`. Il file viene prima scritto con un
 /// nome provvisorio accanto alla destinazione e rinominato solo a fine lavoro.
 /// Restituisce il file prodotto (per i sottotitoli può differire da `final_path`).
@@ -765,7 +776,7 @@ pub fn download(
             cmd.arg("--audio-multistreams");
         }
         if flags.subtitles {
-            cmd.args(["--write-subs", "--embed-subs", "--sub-langs", "all,-live_chat"]);
+            embed_subtitle_args(&mut cmd, c);
         }
     }
     if flags.tags && !option.is_subtitles() {
@@ -871,6 +882,12 @@ pub fn download(
     }
     match produced.filter(|p| p.is_file()) {
         Some(file) => {
+            if flags.subtitles && !option.audio_only {
+                finish_embedded_subtitles(dir, &stem, &temp_stem).map_err(|e| {
+                    cleanup();
+                    DownloadError::Failed(e)
+                })?;
+            }
             let _ = std::fs::remove_file(final_path);
             std::fs::rename(&file, final_path).map_err(|e| {
                 cleanup();
@@ -884,6 +901,23 @@ pub fn download(
             Err(DownloadError::Failed(error_text(&stderr)))
         }
     }
+}
+
+/// yt-dlp lascia i file `<nome>.ytdr.<lingua>.<ext>` quando usa insieme
+/// --write-subs e --embed-subs. Li rinomina prima della pulizia dei temporanei.
+fn finish_embedded_subtitles(dir: &Path, stem: &str, temp_stem: &str) -> Result<(), String> {
+    let prefix = format!("{temp_stem}.");
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        let Some((lang, ext)) = rest.rsplit_once('.') else { continue };
+        if lang.is_empty() || !matches!(ext, "srt" | "vtt" | "ass" | "ssa" | "ttml" | "lrc" | "sbv") {
+            continue;
+        }
+        let target = unique_path(&dir.join(format!("{stem}.{lang}.{ext}")));
+        std::fs::rename(entry.path(), &target).map_err(|e| format!("{}: {e}", target.display()))?;
+    }
+    Ok(())
 }
 
 /// I sottotitoli arrivano come `<nome>.ytdr.<lingua>.<ext>`: li rinomina in
@@ -946,6 +980,31 @@ pub fn srt_to_text(srt: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_subtitles_keep_srt_and_auto_captions_without_translations() {
+        let mut mp4 = Command::new("yt-dlp");
+        embed_subtitle_args(&mut mp4, "mp4");
+        let args: Vec<_> = mp4.get_args().map(|a| a.to_string_lossy().to_string()).collect();
+        assert!(args.contains(&"--write-auto-subs".into()));
+        assert!(args.contains(&"youtube:skip=translated_subs".into()));
+        assert!(args.windows(2).any(|p| p == ["--convert-subs", "srt"]));
+
+        let mut webm = Command::new("yt-dlp");
+        embed_subtitle_args(&mut webm, "webm");
+        assert!(!webm.get_args().any(|a| a == "--convert-subs"));
+
+        let dir = std::env::temp_dir().join(format!("ytdr-subs-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("film.ytdr.it.srt"), "sottotitolo").unwrap();
+        std::fs::write(dir.join("film.ytdr.f137.mp4"), "video").unwrap();
+        std::fs::write(dir.join("film.it.srt"), "esistente").unwrap();
+        finish_embedded_subtitles(&dir, "film", "film.ytdr").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("film.it (1).srt")).unwrap(), "sottotitolo");
+        assert_eq!(std::fs::read_to_string(dir.join("film.it.srt")).unwrap(), "esistente");
+        assert!(dir.join("film.ytdr.f137.mp4").is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// Prove con YouTube vero (rete + yt-dlp nel PATH): `cargo test -- --ignored`.
     fn live_tools() -> Tools {

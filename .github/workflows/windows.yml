@@ -1,0 +1,20 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test senza rete
+        run: cargo test --release --locked -j 2
+      - name: Compila l'app
+        run: cargo build --release --locked -j 2

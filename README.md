@@ -24,7 +24,7 @@ Paste a link or enter a search in the top bar. Press **Shift+Enter** to add anot
 
 ## Features
 
-- **Video** in MP4 or WebM, from 144p up to the best quality available (4K and beyond), with extra audio languages, subtitles, tags and cover art embedded.
+- **Video** in MP4 or WebM, from 144p up to the best quality available (4K and beyond), with extra audio languages, subtitles, tags and cover art embedded. When subtitles are enabled, a separate subtitle file is kept too (SRT for MP4).
 - **Audio only** in MP3, M4A, OGG, FLAC (lossless) or WAV.
 - **Subtitles only** in SRT, VTT, plain text (TXT, handy as a transcript) or YouTube's original format (RAW), in any language available, including auto-generated captions and YouTube's **automatic translations**.
 - **Playlists, channels and searches**: pick the videos, format, quality and folder; run 1 to 10 downloads at once.
